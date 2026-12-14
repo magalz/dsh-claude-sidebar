@@ -143,7 +143,7 @@ function fakeSubprocess({ lossyStatus = false, statusAnswer = STATUS } = {}) {
 }
 
 /** Call a registered route once and read its answer. */
-async function call(route, { url = ENV_ROUTE + '?sessionId=s1', method = 'GET', headers = { host: '127.0.0.1:50277' } } = {}) {
+async function call(route, { url = ENV_ROUTE + '?sessionId=s1', method = 'GET', headers = { host: '127.0.0.1:50277' }, peer } = {}) {
   const req = { method, url, headers }
   const res = {
     statusCode: 0,
@@ -152,7 +152,7 @@ async function call(route, { url = ENV_ROUTE + '?sessionId=s1', method = 'GET', 
     writeHead(status, fields) { this.statusCode = status; this.headers = fields },
     end(payload) { this.body = payload ?? '' },
   }
-  await route.handler(req, res)
+  await route.handler(req, res, peer)
   return { status: res.statusCode, headers: res.headers, body: res.body === '' ? null : JSON.parse(res.body) }
 }
 
@@ -889,6 +889,16 @@ test('the environment route honors a Connection gate rejection', async () => {
   assert.equal(answer.status, 401)
   assert.deepEqual(answer.body, { error: 'request rejected' })
   assert.equal(seen.length, 1, 'the gate sees the incoming request')
+})
+
+test('on dsh 0.3 the environment route trusts the admitted Peer and refuses a request without one', async () => {
+  const admitted = fakeHost({ services: { connection: { admit() { throw new TypeError('admit is not for routes') } } } })
+  const answer = await call(admitted.route, { peer: { principal: { kind: 'owner' } } })
+  assert.equal(answer.status, 200, 'admit is never called from the route')
+  const bare = fakeHost({ services: { connection: { admit() { throw new TypeError('admit is not for routes') } } } })
+  const refused = await call(bare.route)
+  assert.equal(refused.status, 403)
+  assert.deepEqual(refused.body, { error: 'request rejected' })
 })
 
 /* ------------------------------------------------------------------ */

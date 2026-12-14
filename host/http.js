@@ -30,16 +30,19 @@ function originTrusted(req) {
 }
 
 /**
- * Refuse a request before any route reads data: Host, then Origin, then dsh's Connection gate
- * (dsh-subagent-panel-plus host.js:63-83): `admit` on dsh 0.3, `requestRejection` on 0.2. A
- * rejection that is an HTTP error status keeps it; any other rejection, or a 0.3 admission without
- * a peer, answers 403. Returns false after answering, so the route just returns.
+ * Refuse a request before any route reads data: Host, then Origin, then dsh's access check. On
+ * dsh 0.3 the webserver authenticates the route itself and passes the admitted Peer, as
+ * dsh-host-open-in-app does; a 0.3 request without one answers 403, and `admit` is never called
+ * from here. On 0.2 the Connection gate's `requestRejection` decides (dsh-subagent-panel-plus
+ * host.js:63-83): an HTTP error status keeps it, any other rejection answers 403. Returns false
+ * after answering, so the route just returns.
  * @param {object} ctx - the Host plugin context, which mounts `connection` as a service.
  * @param {import('node:http').IncomingMessage} req
  * @param {import('node:http').ServerResponse} res
+ * @param {object} [peer] - the Peer the dsh 0.3 webserver admitted for this request.
  * @returns {boolean} whether the request may continue.
  */
-export function guard(ctx, req, res) {
+export function guard(ctx, req, res, peer) {
   if (!hostTrusted(req)) {
     reply(res, 403, { error: 'host-not-trusted' })
     return false
@@ -48,13 +51,11 @@ export function guard(ctx, req, res) {
     reply(res, 403, { error: 'origin-not-trusted' })
     return false
   }
+  if (peer) return true
   const gate = ctx.get('connection')
   let rejection
   if (typeof gate?.admit === 'function') {
-    // dsh 0.3: admit() answers { peer } or { rejection: 401 | 403 | 503 }; anything else is refused.
-    const admission = gate.admit(req)
-    // Any rejection value at all refuses, even null or false, which mean "admit" only on 0.2.
-    if (!admission?.peer || admission.rejection !== undefined) rejection = admission?.rejection || 403
+    rejection = 403
   } else if (typeof gate?.requestRejection === 'function') {
     rejection = gate.requestRejection(req) // dsh 0.2: 401 | 403 | undefined
   } else {
