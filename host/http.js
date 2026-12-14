@@ -54,7 +54,7 @@ export function guard(ctx, req, res) {
     // dsh 0.3: admit() answers { peer } or { rejection: 401 | 403 | 503 }; anything else is refused.
     const admission = gate.admit(req)
     // Any rejection value at all refuses, even null or false, which mean "admit" only on 0.2.
-    if (admission?.peer === undefined || admission.rejection !== undefined) rejection = admission?.rejection || 403
+    if (!admission?.peer || admission.rejection !== undefined) rejection = admission?.rejection || 403
   } else if (typeof gate?.requestRejection === 'function') {
     rejection = gate.requestRejection(req) // dsh 0.2: 401 | 403 | undefined
   } else {
