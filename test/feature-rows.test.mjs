@@ -141,7 +141,12 @@ test('the features route admits a request the dsh 0.3 Connection gate admits', a
 })
 
 test('the features route honors a dsh 0.3 Connection gate rejection', async () => {
-  for (const [admission, status] of [[{ rejection: 401 }, 401], [{ rejection: 403 }, 403], [{ rejection: 503 }, 503], [{}, 403], [undefined, 403]]) {
+  for (const [admission, status] of [
+    [{ rejection: 401 }, 401], [{ rejection: 403 }, 403], [{ rejection: 503 }, 503], [{}, 403], [undefined, 403], [null, 403],
+    // Outside the typed contract: refused, never admitted and never thrown.
+    [{ rejection: null }, 403], [{ rejection: false }, 403], [{ peer: undefined }, 403], [{ rejection: 'x' }, 403],
+    [{ peer: {}, rejection: 401 }, 401], [{ rejection: 0 }, 403], [{ rejection: 200 }, 403], [true, 403], ['ok', 403], [42, 403],
+  ]) {
     const ctx = fakeCtx({ connection: { admit: () => admission } })
     applyRoot(ctx)
     const route = ctx.registered.find(item => item.path === FEATURES_ROUTE)

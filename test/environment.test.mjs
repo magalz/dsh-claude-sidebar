@@ -674,6 +674,21 @@ test("the connectors section merges the manager and the profile's plain servers"
 
   assert.equal((await call(fakeHost().route)).body.connectors, null, 'both services absent is null')
 
+  // dsh 0.3 removed definitions(); getAll() lists the same entries and wins when both exist.
+  const getAllCalls = []
+  const tools03 = {
+    getAll(...args) {
+      getAllCalls.push(args)
+      return names.map(name => ({ name }))
+    },
+    definitions() {
+      throw new Error('definitions must not be called when getAll exists')
+    },
+  }
+  const v03 = fakeHost({ services: { mcpManager: manager, tools: tools03 } })
+  assert.deepEqual((await call(v03.route)).body.connectors, [managedView, ...pinnedViews], 'dsh 0.3 getAll lists the plain servers')
+  assert.deepEqual(getAllCalls, [[]], 'getAll is called exactly once, with no arguments')
+
   const failing = fakeHost({
     services: {
       tools: {
