@@ -4,7 +4,7 @@ A plugin for DeepSeek Harness (dsh) that adds a right sidebar in the style of Cl
 
 ## Requirements
 
-- DeepSeek Harness 0.2.x. The package declares `engines.dsh` as `>=0.2.2-0 <0.2.3-0 || >=0.2.3-0 <0.3.0-0`.
+- DeepSeek Harness 0.2.x and 0.3.x. The package declares `engines.dsh` as `>=0.2.2-0 <0.2.3-0 || >=0.2.3-0 <0.4.0-0`.
 - Developed and tested on the Windows desktop app.
 
 ## Install
@@ -96,7 +96,7 @@ The plugin adds these routes to the dsh web server:
 | `/dsh-claude-sidebar/git` | The Git tab: branch, files, commits. |
 | `/dsh-claude-sidebar/git/diff` | The Git tab: the diff of one changed file. |
 
-All four are read-only: they answer `GET` and reject other methods. They also reject requests whose `Host` or `Origin` header, when present, does not name a loopback address (`127.0.0.1`, `localhost` or `::1`). Every route also passes through DSH's own connection access check (`ctx.connection.requestRejection`) before reading anything, and fails closed with 503 when the connection service is not mounted.
+All four are read-only: they answer `GET` and reject other methods. They also reject requests whose `Host` or `Origin` header, when present, does not name a loopback address (`127.0.0.1`, `localhost` or `::1`). Every route also passes through DSH's own connection access check (`admit` on DSH 0.3, `requestRejection` on 0.2) before reading anything, and fails closed with 503 when the connection service is not mounted.
 
 ### What the routes read
 

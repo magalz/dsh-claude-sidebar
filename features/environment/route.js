@@ -188,7 +188,9 @@ function connectorFacts(ctx) {
         return connector
       })
     : []
-  const registered = hasTools && typeof tools.definitions === 'function' ? tools.definitions() : []
+  // dsh 0.3 lists tools with getAll() and dropped definitions(); 0.2 has only definitions().
+  const list = hasTools && typeof tools.getAll === 'function' ? 'getAll' : 'definitions'
+  const registered = hasTools && typeof tools[list] === 'function' ? tools[list]() : []
   const names = registered.map(definition => definition?.name)
   return [...managed, ...pinnedConnectors(names, managed.map(connector => connector.name))]
 }
