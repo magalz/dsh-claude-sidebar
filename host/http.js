@@ -31,11 +31,12 @@ function originTrusted(req) {
 
 /**
  * Refuse a request before any route reads data: Host, then Origin, then dsh's access check. On
- * dsh 0.3 the webserver authenticates the route itself and passes the admitted Peer, as
- * dsh-host-open-in-app does; a 0.3 request without one answers 403, and `admit` is never called
- * from here. On 0.2 the Connection gate's `requestRejection` decides (dsh-subagent-panel-plus
- * host.js:63-83): an HTTP error status keeps it, any other rejection answers 403. Returns false
- * after answering, so the route just returns.
+ * dsh 0.3 the webserver authenticates the route itself and passes the admitted Peer, and only the
+ * owner's may continue, as in dsh-host-open-in-app; any other principal (a shared session's viewer)
+ * and a request without a Peer answer 403, and `admit` is never called from here. On 0.2 the
+ * Connection gate's `requestRejection` decides (dsh-subagent-panel-plus host.js:63-83): an HTTP
+ * error status keeps it, any other rejection answers 403. Returns false after answering, so the
+ * route just returns.
  * @param {object} ctx - the Host plugin context, which mounts `connection` as a service.
  * @param {import('node:http').IncomingMessage} req
  * @param {import('node:http').ServerResponse} res
@@ -51,10 +52,10 @@ export function guard(ctx, req, res, peer) {
     reply(res, 403, { error: 'origin-not-trusted' })
     return false
   }
-  if (peer) return true
+  if (peer?.principal?.kind === 'owner') return true
   const gate = ctx.get('connection')
   let rejection
-  if (typeof gate?.admit === 'function') {
+  if (peer || typeof gate?.admit === 'function') {
     rejection = 403
   } else if (typeof gate?.requestRejection === 'function') {
     rejection = gate.requestRejection(req) // dsh 0.2: 401 | 403 | undefined

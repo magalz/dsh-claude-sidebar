@@ -891,7 +891,7 @@ test('the environment route honors a Connection gate rejection', async () => {
   assert.equal(seen.length, 1, 'the gate sees the incoming request')
 })
 
-test('on dsh 0.3 the environment route trusts the admitted Peer and refuses a request without one', async () => {
+test('on dsh 0.3 the environment route trusts the admitted owner and refuses anyone else', async () => {
   const admitted = fakeHost({ services: { connection: { admit() { throw new TypeError('admit is not for routes') } } } })
   const answer = await call(admitted.route, { peer: { principal: { kind: 'owner' } } })
   assert.equal(answer.status, 200, 'admit is never called from the route')
@@ -899,6 +899,9 @@ test('on dsh 0.3 the environment route trusts the admitted Peer and refuses a re
   const refused = await call(bare.route)
   assert.equal(refused.status, 403)
   assert.deepEqual(refused.body, { error: 'request rejected' })
+  const viewer = await call(bare.route, { peer: { principal: { kind: 'share-viewer' } } })
+  assert.equal(viewer.status, 403, 'a shared-session viewer is not the owner')
+  assert.deepEqual(viewer.body, { error: 'request rejected' })
 })
 
 /* ------------------------------------------------------------------ */

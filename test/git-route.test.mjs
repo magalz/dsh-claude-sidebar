@@ -625,16 +625,18 @@ test('the git routes honor a Connection gate rejection', async () => {
   assert.equal((await call(objectRejection.route, { url: OVERVIEW_URL })).status, 403)
 })
 
-test('on dsh 0.3 the git routes trust the admitted Peer and refuse a request without one', async () => {
+test('on dsh 0.3 the git routes trust the admitted owner and refuse anyone else', async () => {
   const { git } = gitFake(defaultAnswers())
   const host = fakeHost({ services: { connection: { admit() { throw new TypeError('admit is not for routes') } } }, deps: { git } })
   const peer = { principal: { kind: 'owner' } }
   for (const [route, url] of [[host.route, OVERVIEW_URL], [host.diffRoute, diffUrl('notes.md')]]) {
     const admitted = await call(route, { url, peer })
     assert.equal(admitted.status, 200, url + ': admit is never called from the route')
-    const refused = await call(route, { url })
-    assert.equal(refused.status, 403)
-    assert.deepEqual(refused.body, { error: 'request rejected' })
+    for (const other of [undefined, { principal: { kind: 'share-viewer' } }]) {
+      const refused = await call(route, { url, peer: other })
+      assert.equal(refused.status, 403)
+      assert.deepEqual(refused.body, { error: 'request rejected' })
+    }
   }
 })
 

@@ -158,6 +158,17 @@ test('on dsh 0.3 the features route refuses a request that reaches it without a 
   }
 })
 
+test('on dsh 0.3 the features route refuses an admitted Peer that is not the owner', async () => {
+  for (const peer of [{ principal: { kind: 'share-viewer' } }, { principal: {} }, {}, true]) {
+    const ctx = fakeCtx({ connection: { admit() { throw new TypeError('admit is not for routes') }, requestRejection: () => undefined } })
+    applyRoot(ctx)
+    const route = ctx.registered.find(item => item.path === FEATURES_ROUTE)
+    const answer = await call(route, { peer })
+    assert.equal(answer.status, 403, JSON.stringify(peer))
+    assert.deepEqual(answer.body, { error: 'request rejected' })
+  }
+})
+
 test('the Host and Origin checks still apply to a request with an admitted Peer', async () => {
   const ctx = fakeCtx({ connection: { admit: () => ({ peer: {} }) } })
   applyRoot(ctx)
