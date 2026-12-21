@@ -55,10 +55,12 @@ export function guard(ctx, req, res, peer) {
   if (peer?.principal?.kind === 'owner') return true
   const gate = ctx.get('connection')
   let rejection
-  if (peer || typeof gate?.admit === 'function') {
+  if (peer) {
     rejection = 403
   } else if (typeof gate?.requestRejection === 'function') {
     rejection = gate.requestRejection(req) // dsh 0.2: 401 | 403 | undefined
+  } else if (typeof gate?.admit === 'function') {
+    rejection = 403 // dsh 0.3 without a Peer
   } else {
     reply(res, 503, { error: 'connection service is not mounted' })
     return false
