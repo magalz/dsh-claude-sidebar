@@ -96,8 +96,8 @@ function createEnvironmentHandler(ctx, config = {}, deps = {}) {
   const home = deps.home ?? homedir()
   const git = deps.git ?? gitRunner(ctx)
   const machine = { hostname: deps.hostname ?? osHostname(), platform: deps.platform ?? process.platform }
-  return async function handler(req, res) {
-    if (!guard(ctx, req, res)) return
+  return async function handler(req, res, peer) {
+    if (!guard(ctx, req, res, peer)) return
     if (req.method !== 'GET') return reply(res, 405, { error: 'method not allowed' })
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
@@ -188,7 +188,9 @@ function connectorFacts(ctx) {
         return connector
       })
     : []
-  const registered = hasTools && typeof tools.definitions === 'function' ? tools.definitions() : []
+  // dsh 0.3 lists tools with getAll() and dropped definitions(); 0.2 has only definitions().
+  const list = hasTools && typeof tools.getAll === 'function' ? 'getAll' : 'definitions'
+  const registered = hasTools && typeof tools[list] === 'function' ? tools[list]() : []
   const names = registered.map(definition => definition?.name)
   return [...managed, ...pinnedConnectors(names, managed.map(connector => connector.name))]
 }

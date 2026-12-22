@@ -46,7 +46,7 @@ function fakeCtx({ connection } = {}) {
 }
 
 /** Call a registered route once and read its answer. */
-async function call(route, { url = FEATURES_ROUTE, method = 'GET', headers = { host: '127.0.0.1:50277' } } = {}) {
+async function call(route, { url = FEATURES_ROUTE, method = 'GET', headers = { host: '127.0.0.1:50277' }, peer } = {}) {
   const req = { method, url, headers }
   const res = {
     statusCode: 0,
@@ -55,7 +55,7 @@ async function call(route, { url = FEATURES_ROUTE, method = 'GET', headers = { h
     writeHead(status, fields) { this.statusCode = status; this.headers = fields },
     end(payload) { this.body = payload ?? '' },
   }
-  await route.handler(req, res)
+  await route.handler(req, res, peer)
   return { status: res.statusCode, headers: res.headers, body: res.body === '' ? null : JSON.parse(res.body) }
 }
 
@@ -128,6 +128,67 @@ test('the features route honors a Connection gate rejection', async () => {
     assert.deepEqual(answer.body, { error: 'request rejected' })
     assert.equal(seen.length, 1, 'the gate sees the incoming request')
   }
+})
+
+test('on dsh 0.3 the features route trusts the Peer the webserver admitted and never calls admit', async () => {
+  const reads = []
+  let admits = 0
+  const ctx = fakeCtx({ connection: { admit() { admits += 1; throw new TypeError('admit is not for routes') } } })
+  const get = ctx.get
+  ctx.get = name => { reads.push(name); return get(name) }
+  applyRoot(ctx)
+  const route = ctx.registered.find(item => item.path === FEATURES_ROUTE)
+  const answer = await call(route, { peer: { principal: { kind: 'owner' } } })
+  assert.equal(answer.status, 200)
+  assert.ok(Array.isArray(answer.body.features))
+  assert.equal(admits, 0, 'admit is never called from a route')
+  assert.deepEqual(reads, [], 'an admitted Peer needs no Connection read')
+})
+
+test('on dsh 0.3 the features route refuses a request that reaches it without a Peer', async () => {
+  for (const peer of [undefined, null, false]) {
+    let admits = 0
+    const ctx = fakeCtx({ connection: { admit() { admits += 1; return { peer: {} } } } })
+    applyRoot(ctx)
+    const route = ctx.registered.find(item => item.path === FEATURES_ROUTE)
+    const answer = await call(route, { peer })
+    assert.equal(answer.status, 403, `peer ${String(peer)}`)
+    assert.deepEqual(answer.body, { error: 'request rejected' })
+    assert.equal(admits, 0, 'admit is never called from a route')
+  }
+})
+
+test('on dsh 0.2.2, whose service has both methods and passes no Peer, requestRejection decides', async () => {
+  for (const [rejection, status] of [[undefined, 200], [401, 401], [403, 403]]) {
+    const ctx = fakeCtx({ connection: { admit() { throw new TypeError('admit is not for routes') }, requestRejection: () => rejection } })
+    applyRoot(ctx)
+    const route = ctx.registered.find(item => item.path === FEATURES_ROUTE)
+    assert.equal((await call(route)).status, status, String(rejection))
+  }
+})
+
+test('on dsh 0.3 the features route refuses an admitted Peer that is not the owner', async () => {
+  for (const peer of [{ principal: { kind: 'share-viewer' } }, { principal: {} }, {}, true]) {
+    const ctx = fakeCtx({ connection: { admit() { throw new TypeError('admit is not for routes') }, requestRejection: () => undefined } })
+    applyRoot(ctx)
+    const route = ctx.registered.find(item => item.path === FEATURES_ROUTE)
+    const answer = await call(route, { peer })
+    assert.equal(answer.status, 403, JSON.stringify(peer))
+    assert.deepEqual(answer.body, { error: 'request rejected' })
+  }
+})
+
+test('the Host and Origin checks still apply to a request with an admitted Peer', async () => {
+  const ctx = fakeCtx({ connection: { admit: () => ({ peer: {} }) } })
+  applyRoot(ctx)
+  const route = ctx.registered.find(item => item.path === FEATURES_ROUTE)
+  const peer = { principal: { kind: 'owner' } }
+  const wrongHost = await call(route, { peer, headers: { host: 'evil.example' } })
+  assert.equal(wrongHost.status, 403)
+  assert.deepEqual(wrongHost.body, { error: 'host-not-trusted' })
+  const crossSite = await call(route, { peer, headers: { host: '127.0.0.1:50277', origin: 'https://example.com' } })
+  assert.equal(crossSite.status, 403)
+  assert.deepEqual(crossSite.body, { error: 'origin-not-trusted' })
 })
 
 test('enableFeature adds a name and removes it when the row stops', () => {

@@ -30,15 +30,20 @@ function originTrusted(req) {
 }
 
 /**
- * Refuse a request before any route reads data: Host, then Origin, then dsh's Connection gate
- * (dsh-subagent-panel-plus host.js:63-83). A numeric rejection keeps its status; any other
- * rejection answers 403. Returns false after answering, so the route just returns.
+ * Refuse a request before any route reads data: Host, then Origin, then dsh's access check. On
+ * dsh 0.3 the webserver authenticates the route itself and passes the admitted Peer, and only the
+ * owner's may continue, as in dsh-host-open-in-app; any other principal (a shared session's viewer)
+ * and a request without a Peer answer 403, and `admit` is never called from here. On 0.2 the
+ * Connection gate's `requestRejection` decides (dsh-subagent-panel-plus host.js:63-83): an HTTP
+ * error status keeps it, any other rejection answers 403. Returns false after answering, so the
+ * route just returns.
  * @param {object} ctx - the Host plugin context, which mounts `connection` as a service.
  * @param {import('node:http').IncomingMessage} req
  * @param {import('node:http').ServerResponse} res
+ * @param {object} [peer] - the Peer the dsh 0.3 webserver admitted for this request.
  * @returns {boolean} whether the request may continue.
  */
-export function guard(ctx, req, res) {
+export function guard(ctx, req, res, peer) {
   if (!hostTrusted(req)) {
     reply(res, 403, { error: 'host-not-trusted' })
     return false
@@ -47,14 +52,22 @@ export function guard(ctx, req, res) {
     reply(res, 403, { error: 'origin-not-trusted' })
     return false
   }
+  if (peer?.principal?.kind === 'owner') return true
   const gate = ctx.get('connection')
-  if (typeof gate?.requestRejection !== 'function') {
+  let rejection
+  if (peer) {
+    rejection = 403
+  } else if (typeof gate?.requestRejection === 'function') {
+    rejection = gate.requestRejection(req) // dsh 0.2: 401 | 403 | undefined
+  } else if (typeof gate?.admit === 'function') {
+    rejection = 403 // dsh 0.3 without a Peer
+  } else {
     reply(res, 503, { error: 'connection service is not mounted' })
     return false
   }
-  const rejection = gate.requestRejection(req)
   if (rejection !== undefined && rejection !== null && rejection !== false) {
-    reply(res, typeof rejection === 'number' ? rejection : 403, { error: 'request rejected' })
+    const status = Number.isInteger(rejection) && rejection >= 400 && rejection <= 599 ? rejection : 403
+    reply(res, status, { error: 'request rejected' })
     return false
   }
   return true

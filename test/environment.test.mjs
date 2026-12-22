@@ -143,7 +143,7 @@ function fakeSubprocess({ lossyStatus = false, statusAnswer = STATUS } = {}) {
 }
 
 /** Call a registered route once and read its answer. */
-async function call(route, { url = ENV_ROUTE + '?sessionId=s1', method = 'GET', headers = { host: '127.0.0.1:50277' } } = {}) {
+async function call(route, { url = ENV_ROUTE + '?sessionId=s1', method = 'GET', headers = { host: '127.0.0.1:50277' }, peer } = {}) {
   const req = { method, url, headers }
   const res = {
     statusCode: 0,
@@ -152,7 +152,7 @@ async function call(route, { url = ENV_ROUTE + '?sessionId=s1', method = 'GET', 
     writeHead(status, fields) { this.statusCode = status; this.headers = fields },
     end(payload) { this.body = payload ?? '' },
   }
-  await route.handler(req, res)
+  await route.handler(req, res, peer)
   return { status: res.statusCode, headers: res.headers, body: res.body === '' ? null : JSON.parse(res.body) }
 }
 
@@ -674,6 +674,21 @@ test("the connectors section merges the manager and the profile's plain servers"
 
   assert.equal((await call(fakeHost().route)).body.connectors, null, 'both services absent is null')
 
+  // dsh 0.3 removed definitions(); getAll() lists the same entries and wins when both exist.
+  const getAllCalls = []
+  const tools03 = {
+    getAll(...args) {
+      getAllCalls.push(args)
+      return names.map(name => ({ name }))
+    },
+    definitions() {
+      throw new Error('definitions must not be called when getAll exists')
+    },
+  }
+  const v03 = fakeHost({ services: { mcpManager: manager, tools: tools03 } })
+  assert.deepEqual((await call(v03.route)).body.connectors, [managedView, ...pinnedViews], 'dsh 0.3 getAll lists the plain servers')
+  assert.deepEqual(getAllCalls, [[]], 'getAll is called exactly once, with no arguments')
+
   const failing = fakeHost({
     services: {
       tools: {
@@ -874,6 +889,19 @@ test('the environment route honors a Connection gate rejection', async () => {
   assert.equal(answer.status, 401)
   assert.deepEqual(answer.body, { error: 'request rejected' })
   assert.equal(seen.length, 1, 'the gate sees the incoming request')
+})
+
+test('on dsh 0.3 the environment route trusts the admitted owner and refuses anyone else', async () => {
+  const admitted = fakeHost({ services: { connection: { admit() { throw new TypeError('admit is not for routes') } } } })
+  const answer = await call(admitted.route, { peer: { principal: { kind: 'owner' } } })
+  assert.equal(answer.status, 200, 'admit is never called from the route')
+  const bare = fakeHost({ services: { connection: { admit() { throw new TypeError('admit is not for routes') } } } })
+  const refused = await call(bare.route)
+  assert.equal(refused.status, 403)
+  assert.deepEqual(refused.body, { error: 'request rejected' })
+  const viewer = await call(bare.route, { peer: { principal: { kind: 'share-viewer' } } })
+  assert.equal(viewer.status, 403, 'a shared-session viewer is not the owner')
+  assert.deepEqual(viewer.body, { error: 'request rejected' })
 })
 
 /* ------------------------------------------------------------------ */

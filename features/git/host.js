@@ -63,8 +63,8 @@ export function installGit(ctx, deps = {}) {
 /** Build the Git overview handler: branch, files and commits, each section isolated. */
 function createGitHandler(ctx, deps = {}) {
   const git = deps.git ?? gitRunner(ctx)
-  return async function handler(req, res) {
-    if (!guard(ctx, req, res)) return
+  return async function handler(req, res, peer) {
+    if (!guard(ctx, req, res, peer)) return
     if (req.method !== 'GET') return reply(res, 405, { error: 'method not allowed' })
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')
@@ -182,8 +182,8 @@ function createGitDiffHandler(ctx, deps = {}) {
   const readBytes = deps.readBytes ?? readBoundedBytes
   const lstatOf = deps.lstat ?? lstat
   const realpathOf = deps.realpath ?? realpath
-  return async function handler(req, res) {
-    if (!guard(ctx, req, res)) return
+  return async function handler(req, res, peer) {
+    if (!guard(ctx, req, res, peer)) return
     if (req.method !== 'GET') return reply(res, 405, { error: 'method not allowed' })
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1')

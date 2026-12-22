@@ -18,8 +18,8 @@ export function apply(ctx) {
 
 /** Build the features route handler; the shared guard needs the Host context for its Connection service. */
 function createFeaturesHandler(ctx) {
-  return function handler(req, res) {
-    if (!guard(ctx, req, res)) return
+  return function handler(req, res, peer) {
+    if (!guard(ctx, req, res, peer)) return
     if (req.method !== 'GET') return reply(res, 405, { error: 'method not allowed' })
     reply(res, 200, { features: getFeatures() })
   }

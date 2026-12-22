@@ -128,7 +128,7 @@ function fakeHost({ rows = [{ sessionId: 's1', cwd: SESSION_CWD }], services = {
   }
 }
 
-async function call(route, { url, method = 'GET', headers = { host: '127.0.0.1:50277' } } = {}) {
+async function call(route, { url, method = 'GET', headers = { host: '127.0.0.1:50277' }, peer } = {}) {
   const req = { method, url, headers }
   const res = {
     statusCode: 0,
@@ -137,7 +137,7 @@ async function call(route, { url, method = 'GET', headers = { host: '127.0.0.1:5
     writeHead(status, fields) { this.statusCode = status; this.headers = fields },
     end(payload) { this.body = payload ?? '' },
   }
-  await route.handler(req, res)
+  await route.handler(req, res, peer)
   return { status: res.statusCode, headers: res.headers, body: res.body === '' ? null : JSON.parse(res.body) }
 }
 
@@ -623,6 +623,21 @@ test('the git routes honor a Connection gate rejection', async () => {
     deps: { git },
   })
   assert.equal((await call(objectRejection.route, { url: OVERVIEW_URL })).status, 403)
+})
+
+test('on dsh 0.3 the git routes trust the admitted owner and refuse anyone else', async () => {
+  const { git } = gitFake(defaultAnswers())
+  const host = fakeHost({ services: { connection: { admit() { throw new TypeError('admit is not for routes') } } }, deps: { git } })
+  const peer = { principal: { kind: 'owner' } }
+  for (const [route, url] of [[host.route, OVERVIEW_URL], [host.diffRoute, diffUrl('notes.md')]]) {
+    const admitted = await call(route, { url, peer })
+    assert.equal(admitted.status, 200, url + ': admit is never called from the route')
+    for (const other of [undefined, { principal: { kind: 'share-viewer' } }]) {
+      const refused = await call(route, { url, peer: other })
+      assert.equal(refused.status, 403)
+      assert.deepEqual(refused.body, { error: 'request rejected' })
+    }
+  }
 })
 
 test('an unexpected failure answers 500 with the message only', async () => {
